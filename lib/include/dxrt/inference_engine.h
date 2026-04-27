@@ -30,6 +30,7 @@
 
 #include "dxrt/inference_job.h"
 #include "dxrt/inference_timer.h"
+#include "dxrt/cma_dma_buffer.h"
 
 
 
@@ -625,6 +626,17 @@ class DXRT_API InferenceEngine // NOSONAR: Too many fields - stable as-is, refac
      */
     size_t GetOutputTensorOffset(const std::string& tensorName) const;
 
+    std::unique_ptr<CmaDmaBuffer> AllocateInputBuffer();
+    std::unique_ptr<CmaDmaBuffer> AllocateOutputBuffer();
+    TensorPtrs RunWithDmaBuffer(CmaDmaBuffer& buf, void* userArg = nullptr);
+    int RunAsyncWithDmaBuffer(CmaDmaBuffer& buf, void* userArg = nullptr, void* outputPtr = nullptr);
+    uint64_t getCmaDmaAddr() const { return _cmaDmaAddr; }
+    uint64_t getCmaOutputDmaAddr() const { return _cmaOutputDmaAddr; }
+    void* getCmaOutputVaddr() const { return _outputCmaBuffer ? _outputCmaBuffer->vaddr() : nullptr; }
+    int getCmaOutputFd() const { return _outputCmaBuffer ? _outputCmaBuffer->fd() : -1; }
+    int getCmaInputFd() const { return _cmaInputFd; }
+    void setOutputCmaBuffer(CmaDmaBuffer* buf) { _outputCmaBuffer = buf; }
+
     friend class InferenceJob;
 
  private:  // private functions
@@ -733,6 +745,11 @@ class DXRT_API InferenceEngine // NOSONAR: Too many fields - stable as-is, refac
     static std::mutex _sInferenceEngineMutex;
 
     std::vector<uint8_t> _validationOutputBuffer;
+
+    uint64_t _cmaDmaAddr = 0;
+    uint64_t _cmaOutputDmaAddr = 0;
+    int _cmaInputFd = -1;
+    CmaDmaBuffer* _outputCmaBuffer = nullptr;
 
     void checkInputOutputMistmatch();
 };

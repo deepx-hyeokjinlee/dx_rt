@@ -40,6 +40,12 @@ public:
     // Virtual addresses for CPU operations (encoding/decoding)
     void* encoded_inputs_ptr;
     void* encoded_outputs_ptr;
+
+    uint64_t cma_dma_addr = 0;
+    uint64_t cma_output_dma_addr = 0;
+    int cma_input_fd = -1;
+    void* cma_output_vaddr = nullptr;
+    int cma_output_fd = -1;
 #ifdef USE_VNPU
     // Physical addresses for DMA operations (zero-copy)
     uint64_t encoded_inputs_phy = 0;

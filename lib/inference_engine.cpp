@@ -2631,4 +2631,79 @@ void InferenceEngine::onInferenceComplete(TensorPtrs &outputs, void *userArg, in
     infJob->SetOccupiedJob(false);
 }
 
+std::unique_ptr<CmaDmaBuffer> InferenceEngine::AllocateInputBuffer() {
+    if (!CmaDmaBuffer::IsAvailable()) return nullptr;
+    if (!_head) return nullptr;
+
+    size_t inputSize = _head->getData()->_encodedInputSize;
+    if (inputSize == 0) return nullptr;
+
+    auto buf = std::make_unique<CmaDmaBuffer>(inputSize);
+    if (!buf->isValid()) return nullptr;
+
+    auto core = DevicePool::GetInstance().GetDeviceCores(0);
+    if (core && !buf->resolvePhysAddr(core.get())) return nullptr;
+    if (!core) return nullptr;
+
+    return buf;
+}
+
+std::unique_ptr<CmaDmaBuffer> InferenceEngine::AllocateOutputBuffer() {
+    if (!CmaDmaBuffer::IsAvailable()) return nullptr;
+    if (!_head) return nullptr;
+
+    size_t outputSize = _head->getData()->_outputMemSize;
+    if (outputSize == 0) return nullptr;
+
+    auto buf = std::make_unique<CmaDmaBuffer>(outputSize);
+    if (!buf->isValid()) return nullptr;
+
+    auto core = DevicePool::GetInstance().GetDeviceCores(0);
+    if (core && !buf->resolvePhysAddr(core.get())) return nullptr;
+    if (!core) return nullptr;
+
+    return buf;
+}
+
+TensorPtrs InferenceEngine::RunWithDmaBuffer(CmaDmaBuffer& buf, void* userArg) {
+    buf.syncForDevice();
+
+    _cmaDmaAddr = buf.physAddr();
+    _cmaInputFd = buf.fd();
+    TensorPtrs result;
+    try {
+        result = Run(buf.vaddr(), userArg, _userOutputPtr);
+    } catch (...) {
+        _cmaDmaAddr = 0;
+        _cmaInputFd = -1;
+        throw;
+    }
+    _cmaDmaAddr = 0;
+    _cmaInputFd = -1;
+    return result;
+}
+
+int InferenceEngine::RunAsyncWithDmaBuffer(CmaDmaBuffer& buf, void* userArg, void* outputPtr) {
+    buf.syncForDevice();
+
+    _cmaDmaAddr = buf.physAddr();
+    _cmaInputFd = buf.fd();
+    if (_outputCmaBuffer && outputPtr == _outputCmaBuffer->vaddr()) {
+        _cmaOutputDmaAddr = _outputCmaBuffer->physAddr();
+    }
+    int jobId;
+    try {
+        jobId = RunAsync(buf.vaddr(), userArg, outputPtr);
+    } catch (...) {
+        _cmaDmaAddr = 0;
+        _cmaInputFd = -1;
+        _cmaOutputDmaAddr = 0;
+        throw;
+    }
+    _cmaDmaAddr = 0;
+    _cmaInputFd = -1;
+    _cmaOutputDmaAddr = 0;
+    return jobId;
+}
+
 }  // namespace dxrt

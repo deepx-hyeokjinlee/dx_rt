@@ -45,6 +45,9 @@
 
 #include "../data/ppcpu.h"
 
+#include <sys/ioctl.h>
+#include <linux/dma-buf.h>
+
 // Macros duplicated from original implementation unit (can be refactored later)
 #define RMAP_RECOVERY_DONE      (1)
 #define WEIGHT_RECOVERY_DONE    (2)
@@ -617,7 +620,10 @@ int AccDeviceTaskLayer::InferenceRequestACC(RequestData* req, npu_bound_op bound
         else
         {
 #ifndef USE_VNPU
-            npu_inference_acc.input.data = SafeCast::PointerToInteger<void*>(req_input_ptr);
+            if (req->cma_dma_addr == 0) {
+                npu_inference_acc.input.data = SafeCast::PointerToInteger<void*>(req_input_ptr);
+            }
+            // CMA path: input.data set after offset allocation below
 #else
             // Use physical address for DMA if available (zero-copy), otherwise virtual address
             if (req->encoded_inputs_phy != 0)
@@ -635,6 +641,43 @@ int AccDeviceTaskLayer::InferenceRequestACC(RequestData* req, npu_bound_op bound
 
         npu_inference_acc.input.offset = static_cast<uint32_t>(AllocateFromCache(
             data_align(task->_encodedInputSize, 64) + task->_outputMemSize, taskId));
+
+#ifndef USE_VNPU
+        // CMA WriteDma (must happen after offset allocation)
+        if (req_input_ptr != nullptr && req->cma_dma_addr != 0) {
+            // Flush CPU cache so DMA reads coherent data
+            if (req->cma_input_fd >= 0) {
+                struct dma_buf_sync sync_begin;
+                memset(&sync_begin, 0, sizeof(sync_begin));
+                sync_begin.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_WRITE;
+                ioctl(req->cma_input_fd, DMA_BUF_IOCTL_SYNC, &sync_begin);
+
+                struct dma_buf_sync sync_end;
+                memset(&sync_end, 0, sizeof(sync_end));
+                sync_end.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE;
+                ioctl(req->cma_input_fd, DMA_BUF_IOCTL_SYNC, &sync_end);
+            }
+
+            LOG_DXRT_DBG << "[CMA-DMA] WriteDma: src_phys=0x" << std::hex << req->cma_dma_addr
+                     << " base=0x" << npu_inference_acc.input.base
+                     << " offset=0x" << npu_inference_acc.input.offset
+                     << std::dec << " size=" << npu_inference_acc.input.size
+                     << " ch=" << npu_inference_acc.dma_ch << std::endl;
+            int dma_ret = core()->WriteDma(
+                req->cma_dma_addr,
+                npu_inference_acc.input.base,
+                npu_inference_acc.input.offset,
+                npu_inference_acc.input.size,
+                npu_inference_acc.dma_ch);
+            LOG_DXRT_DBG << "[CMA-DMA] WriteDma result=" << dma_ret << std::endl;
+            if (dma_ret != 0) {
+                LOG_DXRT_ERR("[CMA-DMA] WriteDma FAILED, fallback to vaddr");
+                npu_inference_acc.input.data = SafeCast::PointerToInteger<void*>(req_input_ptr);
+            } else {
+                npu_inference_acc.input.data = 0;
+            }
+        }
+#endif
         if (Configuration::_sNpuValidateOpt.load())
         {
             loadCounter()++;
@@ -756,7 +799,12 @@ int AccDeviceTaskLayer::InputHandler(const int& requestId, int ch)
         profiler.Start("PCIe Write[Device_" + std::to_string(id()) + "][Job_" + std::to_string(req->job_id()) + "][" + req->taskData()->name() + "][Req_" + std::to_string(req->id()) + "](" + std::to_string(inferenceAcc.dma_ch)+")");
 #endif
 
-        int ret = core()->Write(inferenceAcc.input);
+        // CMA 2-step: if input.data==0, WriteDma already transferred the data
+        // in InferenceRequest_ACC — skip the redundant Write
+        int ret = 0;
+        if (inferenceAcc.input.data != 0) {
+            ret = core()->Write(inferenceAcc.input);
+        }
         if (ret < 0)
         {
             RuntimeEventDispatcher::GetInstance().DispatchEvent(
@@ -944,7 +992,40 @@ int AccDeviceTaskLayer::OutputHandler(const dxrt_response_t& response, int ch)
                 }
             }
 
-            ret2 = core()->Read(output, read_ch, ctrlCmd);
+            ret2 = 0;
+            // CMA ReadDma path
+            if (req->getData()->cma_output_dma_addr != 0) {
+                ret2 = core()->ReadDma(
+                    req->getData()->cma_output_dma_addr,
+                    output.base,
+                    output.offset,
+                    output.size,
+                    read_ch);
+                if (ret2 != 0) {
+                    LOG_DXRT_ERR("[CMA-DMA] ReadDma FAILED (ret=" << ret2
+                                 << "), fallback to Read()");
+                } else if (req->getData()->cma_output_vaddr != nullptr) {
+                    // Invalidate CPU cache, then redirect encoded_output_ptrs to CMA vaddr
+                    if (req->getData()->cma_output_fd >= 0) {
+                        struct dma_buf_sync sync_rd;
+                        memset(&sync_rd, 0, sizeof(sync_rd));
+                        sync_rd.flags = DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ;
+                        ioctl(req->getData()->cma_output_fd, DMA_BUF_IOCTL_SYNC, &sync_rd);
+                    }
+                    auto* rd = req->getData();
+                    uint8_t* cma_base = static_cast<uint8_t*>(rd->cma_output_vaddr);
+                    for (size_t i = 0; i < rd->encoded_output_ptrs.size(); i++) {
+                        uint64_t offset_from_base = static_cast<uint8_t*>(rd->encoded_output_ptrs[i])
+                                                    - static_cast<uint8_t*>(rd->encoded_outputs_ptr);
+                        rd->encoded_output_ptrs[i] = cma_base + offset_from_base;
+                    }
+                    LOG_DXRT_DBG << "[CMA-DMA] ReadDma OK, output ptrs redirected" << std::endl;
+                }
+            }
+            // Fallback to legacy Read
+            if (req->getData()->cma_output_dma_addr == 0 || ret2 != 0) {
+                ret2 = core()->Read(output, read_ch, ctrlCmd);
+            }
 
 #ifdef USE_VNPU
             // Invalidate CPU cache after DMA Read (Device -> RAM, then CPU reads RAM)

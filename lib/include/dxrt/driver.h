@@ -251,7 +251,19 @@ typedef struct _dxrt_req_meminfo_t
     uint32_t offset;
     uint32_t size;
     uint32_t ch;
+    uint32_t flags = 0;    // DMA buffer type flags (fills padding)
 } dxrt_req_meminfo_t;
+
+#define DXRT_MEM_FLAG_DMA_PREALLOC  (1 << 0)
+
+typedef struct _dxrt_dmabuf_import_t {
+    int32_t  dmabuf_fd;
+    uint32_t size;
+    uint64_t dma_addr;
+} dxrt_dmabuf_import_t;
+
+static_assert(sizeof(dxrt_meminfo_t) == 24, "ABI: dxrt_meminfo_t must stay 24 bytes");
+static_assert(sizeof(dxrt_req_meminfo_t) == 32, "ABI: dxrt_req_meminfo_t must stay 32 bytes");
 
 typedef struct _dxrt_request_t {
     uint32_t  req_id = 0;
@@ -352,6 +364,7 @@ typedef enum {
     DXRT_CMD_PCIE               , /* Sub-command */
     DXRT_CMD_NPU_RUN_RESP_V2    ,
     DXRT_CMD_EVENT_V2           ,
+    DXRT_CMD_IMPORT_DMABUF      ,
     DXRT_CMD_MAX                ,
 } dxrt_cmd_t;
 

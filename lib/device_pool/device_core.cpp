@@ -85,6 +85,7 @@ int DeviceCore::Write(const dxrt_meminfo_t &meminfo, int ch)
     // Profiler::GetInstance().Start("Write");
 #if DXRT_USB_NETWORK_DRIVER == 0
     dxrt_req_meminfo_t mem_info_req;
+    memset(&mem_info_req, 0, sizeof(mem_info_req));
     mem_info_req.data = meminfo.data;
     mem_info_req.base = meminfo.base;
     mem_info_req.offset = meminfo.offset;
@@ -125,6 +126,7 @@ int DeviceCore::Read(const dxrt_meminfo_t &meminfo, int ch, bool ctrlCmd)
     DXRT_ASSERT(meminfo.offset != std::numeric_limits<uint32_t>::max(), "DeviceCore Read to ERROR offset");
 #if DXRT_USB_NETWORK_DRIVER == 0
     dxrt_req_meminfo_t mem_info_req;
+    memset(&mem_info_req, 0, sizeof(mem_info_req));
     mem_info_req.data = meminfo.data;
     mem_info_req.base = meminfo.base;
     mem_info_req.offset = meminfo.offset;
@@ -525,6 +527,34 @@ int DeviceCore::GetWriteChannel() const
 void DeviceCore::Close()
 {
     _adapter->Close();
+}
+
+int DeviceCore::WriteDma(uint64_t dma_addr, uint64_t base, uint32_t offset,
+                          uint32_t size, int ch)
+{
+    dxrt_req_meminfo_t mem_info_req;
+    memset(&mem_info_req, 0, sizeof(mem_info_req));
+    mem_info_req.data = dma_addr;
+    mem_info_req.base = base;
+    mem_info_req.offset = offset;
+    mem_info_req.size = size;
+    mem_info_req.ch = ch;
+    mem_info_req.flags = DXRT_MEM_FLAG_DMA_PREALLOC;
+    return Process(dxrt_cmd_t::DXRT_CMD_WRITE_MEM, static_cast<void*>(&mem_info_req));
+}
+
+int DeviceCore::ReadDma(uint64_t dma_addr, uint64_t base, uint32_t offset,
+                         uint32_t size, int ch)
+{
+    dxrt_req_meminfo_t mem_info_req;
+    memset(&mem_info_req, 0, sizeof(mem_info_req));
+    mem_info_req.data = dma_addr;
+    mem_info_req.base = base;
+    mem_info_req.offset = offset;
+    mem_info_req.size = size;
+    mem_info_req.ch = ch;
+    mem_info_req.flags = DXRT_MEM_FLAG_DMA_PREALLOC;
+    return Process(dxrt_cmd_t::DXRT_CMD_READ_MEM, static_cast<void*>(&mem_info_req));
 }
 
 } // namespace dxrt

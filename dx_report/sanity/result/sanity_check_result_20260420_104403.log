@@ -1,0 +1,46 @@
+==== Sanity Check Date : Mon Apr 20 10:44:03 AM KST 2026 ====
+Log file location : /home/deepx/dx-all-suite/dx-runtime/dx_rt/dx_report/sanity/result/sanity_check_result_20260420_104403.log
+
+==== PCI Link-up Check ====
+[OK] Vendor ID 1ff4 is present in the PCI devices.(num=1)
+==== Device File Check ====
+[OK] /dev/dxrt0 exists.
+[OK] /dev/dxrt0 is a character device.
+[OK] /dev/dxrt0 has correct permissions (0666).
+==== Kernel Module Check ====
+[OK] dxrt_driver module is loaded.
+[OK] dx_dma module is loaded.
+[OK] PCIe 11:00.0 driver probe is success.
+==== Legacy Driver Installed Check ====
+[INFO] /lib/modules/6.1.0-1025-rockchip/kernel/drivers/dxrt_driver.ko ... NONE
+[INFO] /lib/modules/6.1.0-1025-rockchip/kernel/drivers/dx_dma.ko ... NONE
+==== DKMS Driver Installed Check ====
+[INFO] dxrt-driver-dkms/2.4.0-2, 6.1.0-1025-rockchip, aarch64: installed (WARNING! Diff between built and installed module!) (WARNING! Diff between built and installed module!)
+[INFO] dxrt-driver-dkms/2.4.1, 6.1.0-1025-rockchip, aarch64: built
+[INFO] /lib/modules/6.1.0-1025-rockchip/updates/dkms/dxrt_driver.ko ... OK
+[INFO] /lib/modules/6.1.0-1025-rockchip/updates/dkms/dx_dma.ko ... OK
+==== Runtime Version Dependency Check ====
+[OK] Version Dependency Check
+   Runtime Framework Version: 3.3.0
+   Device Driver Version: v2.4.1
+   PCIe Driver Version: v2.2.0
+   Firmware Version: device-id=0 v2.5.6
+   ONNX Runtime Version: v1.20.1
+==== Runtime Executable File Check ====
+[OK] Executable File Check
+   Runtime Framework Version: 3.3.0
+   Device Driver Version: v2.4.1
+   PCIe Driver Version: v2.2.0
+   Firmware Version: device-id=0 v2.5.6
+   ONNX Runtime Version: v1.20.1
+   dxrt-cli ...OK
+   run_model ...OK
+   parse_model ...OK
+   dxtop ...OK
+   dxrtd ...OK
+   Header: /usr/local/include/dxrt ...OK
+==== Runtime dxrtd Service Check ====
+[OK] The dxrtd service is running correctly. This is the expected behavior for builds with USE_SERVICE=ON on cmake/dxrt.cfg.cmake
+============================================================================
+** Sanity check PASSED!
+============================================================================

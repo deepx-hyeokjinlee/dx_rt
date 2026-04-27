@@ -25,6 +25,7 @@
 
 #include "dxrt/npu_format_handler.h"
 #include "dxrt/model_type.h"
+#include "dxrt/inference_engine.h"
 
 using std::endl;
 
@@ -112,6 +113,16 @@ int RequestResponse::InferenceRequest(RequestPtr req)
 
         req->getData()->BuildEncodedInputPtrs(req->taskData()->_encodedInputOffsets);
         req->getData()->BuildEncodedOutputPtrs(req->taskData()->_encodedOutputOffsets);
+
+        // Pipe CMA fields to RequestData
+        if (req->inferenceJob() && req->inferenceJob()->getInferenceEnginePtr()) {
+            auto* ie = req->inferenceJob()->getInferenceEnginePtr();
+            req->getData()->cma_dma_addr = ie->getCmaDmaAddr();
+            req->getData()->cma_output_dma_addr = ie->getCmaOutputDmaAddr();
+            req->getData()->cma_input_fd = ie->getCmaInputFd();
+            req->getData()->cma_output_vaddr = ie->getCmaOutputVaddr();
+            req->getData()->cma_output_fd = ie->getCmaOutputFd();
+        }
       TASK_FLOW("[" + std::to_string(req->job_id()) + "]" +
             req->task()->name() + " buffers get");
         auto nfhDevice = DevicePool::GetInstance().GetNFHLayer(device->id());

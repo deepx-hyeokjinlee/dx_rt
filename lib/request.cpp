@@ -280,12 +280,10 @@ void Request::setInferenceJob(InferenceJob* job)
     _job = job;
 }
 
-#ifdef USE_VNPU
 InferenceJob* Request::inferenceJob() const
 {
     return _job;
 }
-#endif // USE_VNPU
 
 void Request::onRequestComplete(RequestPtr req)
 {

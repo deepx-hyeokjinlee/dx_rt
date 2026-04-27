@@ -102,9 +102,7 @@ class DXRT_API Request // NOSONAR
 
     void setNpuInferenceAcc(const dxrt_request_acc_t& npuInferenceAcc);
     void setInferenceJob(InferenceJob* job);  // works for start next request or complete whole inference
-#ifdef USE_VNPU
     InferenceJob* inferenceJob() const;  // Get the associated inference job
-#endif // USE_VNPU
     void onRequestComplete(RequestPtr req);
 
     void setBufferSet(std::unique_ptr<BufferSet> buffers);

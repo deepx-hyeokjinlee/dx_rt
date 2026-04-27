@@ -74,6 +74,11 @@ class DXRT_API DeviceCore {
     int GetWriteChannel() const;
     void Close();
 
+    int WriteDma(uint64_t dma_addr, uint64_t base, uint32_t offset,
+                 uint32_t size, int ch);
+    int ReadDma(uint64_t dma_addr, uint64_t base, uint32_t offset,
+                uint32_t size, int ch);
+
  private:
     int _id;
     std::unique_ptr<DriverAdapter> _adapter;

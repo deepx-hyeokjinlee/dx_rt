@@ -83,6 +83,7 @@ class InferenceJob // NOSONAR: Too many fields - stable as-is, refactoring defer
     int latency() const {return _latency;}
     uint32_t inference_time() const {return _infTime;}
     void setInferenceEngineInterface(InferenceEngine* ptr);
+    InferenceEngine* getInferenceEnginePtr() const { return _inferenceEnginePtr; }
     void setCallBack(std::function<int(const TensorPtrs &outputs, void *userArg, int jobIc)> func);
 #ifdef USE_VNPU
     void setUserInputReleaseCallback(std::function<void(void* userArg, int jobId)> func);
