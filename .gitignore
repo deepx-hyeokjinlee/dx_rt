@@ -1,0 +1,8 @@
+# Build artifacts
+bin/
+build_aarch64/
+build/
+*.o
+*.so
+*.a
+*.ko
