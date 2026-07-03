@@ -2652,7 +2652,27 @@ std::unique_ptr<CmaDmaBuffer> InferenceEngine::AllocateOutputBuffer() {
     if (!CmaDmaBuffer::IsAvailable()) return nullptr;
     if (!_head) return nullptr;
 
-    size_t outputSize = _head->getData()->_outputMemSize;
+    auto* td = _head->getData();
+    // Zero-copy latency fix: DMA_BUF_IOCTL_SYNC has no length field, so the
+    // per-inference output-cache invalidate always covers the WHOLE CMA buffer.
+    // _outputMemSize is the device rmap output span (can be ~18MB); the actually
+    // valid encoded output only spans max(offset+size) (~2.8MB). Sizing the CMA
+    // buffer to that valid span shrinks the invalidate proportionally. The
+    // redirect in acc_device_task_layer maps encoded_output_ptrs[i] to
+    // cma_base + (ptr - encoded_outputs_ptr), so the buffer must still cover
+    // max(_encodedOutputOffsets[i] + _encodedOutputSizes[i]).
+    size_t outputSize = td->_outputMemSize;
+    if (!td->_encodedOutputOffsets.empty() &&
+        td->_encodedOutputOffsets.size() == td->_encodedOutputSizes.size()) {
+        size_t span = 0;
+        for (size_t i = 0; i < td->_encodedOutputOffsets.size(); i++) {
+            size_t end = static_cast<size_t>(td->_encodedOutputOffsets[i]) +
+                         static_cast<size_t>(td->_encodedOutputSizes[i]);
+            if (end > span) span = end;
+        }
+        // Only ever shrink, never exceed the rmap span; fall back on anomaly.
+        if (span > 0 && span <= outputSize) outputSize = span;
+    }
     if (outputSize == 0) return nullptr;
 
     auto buf = std::make_unique<CmaDmaBuffer>(outputSize);
